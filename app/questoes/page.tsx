@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Navbar from '../components/Navbar';
 import { supabase } from '@/lib/supabase';
-import { BookOpen, CheckCircle, AlertCircle, AlertTriangle, Copy, Check, Trash2, Pencil, Sparkles, Filter, Eye, EyeOff, MessageSquare } from 'lucide-react';
+import { BookOpen, CheckCircle, AlertCircle, AlertTriangle, Copy, Check, Trash2, Pencil, Sparkles, Filter, Eye, EyeOff, MessageSquare, Image as ImageIcon, Upload } from 'lucide-react';
 
 const MATERIAS_TJSP = [
   'Língua Portuguesa',
@@ -28,6 +28,7 @@ interface QuestaoConcurso {
   enunciado: string;
   resolucao: string;
   observacao?: string;
+  imagem_url?: string;
   prioridade: 'Baixa' | 'Média' | 'Alta' | 'Crítica';
   created_at: string;
 }
@@ -55,6 +56,7 @@ export default function QuestoesPage() {
   const [enunciadoBanco, setEnunciadoBanco] = useState('');
   const [resolucaoBanco, setResolucaoBanco] = useState('');
   const [observacaoBanco, setObservacaoBanco] = useState('');
+  const [imagemBanco, setImagemBanco] = useState<string | null>(null);
   const [prioridadeBanco, setPrioridadeBanco] = useState<'Baixa' | 'Média' | 'Alta' | 'Crítica'>('Média');
 
   const [modoPreenchimento, setModoPreenchimento] = useState<'manual' | 'json'>('json');
@@ -79,6 +81,7 @@ export default function QuestoesPage() {
   const [editEnunciado, setEditEnunciado] = useState('');
   const [editResolucao, setEditResolucao] = useState('');
   const [editObservacao, setEditObservacao] = useState('');
+  const [editImagemUrl, setEditImagemUrl] = useState<string | null>(null);
   const [editPrioridade, setEditPrioridade] = useState<'Baixa' | 'Média' | 'Alta' | 'Crítica'>('Média');
 
   useEffect(() => {
@@ -110,6 +113,55 @@ export default function QuestoesPage() {
       console.error('Erro ao carregar questões:', err);
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function uploadImagemParaSupabase(file: File): Promise<string | null> {
+    try {
+      const fileExt = file.name.split('.').pop() || 'png';
+      const fileName = `${Math.random().toString(36).substring(2)}-${Date.now()}.${fileExt}`;
+      const filePath = `${fileName}`;
+
+      const { error: uploadError } = await supabase.storage
+        .from('questoes-imagens')
+        .upload(filePath, file);
+
+      if (uploadError) throw uploadError;
+
+      const { data } = supabase.storage
+        .from('questoes-imagens')
+        .getPublicUrl(filePath);
+
+      return data.publicUrl;
+    } catch (err: any) {
+      alert(`Erro ao carregar imagem: ${err.message || 'Erro desconhecido'}`);
+      return null;
+    }
+  }
+
+  async function handlePaste(e: React.ClipboardEvent<HTMLTextAreaElement>, setImgFunc: (url: string) => void) {
+    const items = e.clipboardData.items;
+    for (let i = 0; i < items.length; i++) {
+      if (items[i].type.indexOf('image') !== -1) {
+        const file = items[i].getAsFile();
+        if (file) {
+          e.preventDefault();
+          const url = await uploadImagemParaSupabase(file);
+          if (url) {
+            setImgFunc(url);
+          }
+        }
+      }
+    }
+  }
+
+  async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>, setImgFunc: (url: string) => void) {
+    if (e.target.files && e.target.files[0]) {
+      const file = e.target.files[0];
+      const url = await uploadImagemParaSupabase(file);
+      if (url) {
+        setImgFunc(url);
+      }
     }
   }
 
@@ -163,7 +215,7 @@ export default function QuestoesPage() {
           total_feitas: totalFeitas,
           acertos: acertos,
           erros: erros,
-          motivo_erro: motivoErro.trim() || null,
+          // motivo_erro: motivoErro.trim() || null, // Removido para evitar erro de schema cache; descomente após criar a coluna no Supabase
           user_id: userId
         }
       ]);
@@ -198,9 +250,10 @@ A partir das questões ou comentários que eu colar aqui, formate a saída EXCLU
 ]
 
 Regras estritas:
+- O campo "materia" DEVE ser preenchido EXCLUSIVAMENTE com um dos seguintes valores exatos (não altere, não abrevie e não crie novos nomes):
+  "Língua Portuguesa", "Direito Penal", "Direito Processual Penal", "Direito Processual Civil", "Direito Constitucional", "Direito Administrativo", "Normas da Corregedoria", "Matemática", "Raciocínio Lógico", "Informática", "Atualidades", "Estatuto da Pessoa com Deficiência".
 - No campo "enunciado", se houver alternativas (A, B, C, D, E), insira obrigatoriamente quebras de linha duplas (\\n\\n) antes de cada letra de alternativa para que fiquem empilhadas uma abaixo da outra.
 - No campo "resolucao", utilize quebras de linha (\\n\\n) para separar o gabarito, o fundamento legal e a análise das alternativas.
-- O campo "materia" deve corresponder exatamente a uma das disciplinas do edital do TJSP.
 - O campo "assunto" deve identificar o tema específico cobrado na questão.
 - O campo "prioridade" deve ser estritamente: "Baixa", "Média", "Alta" ou "Crítica".`;
 
@@ -231,11 +284,12 @@ Regras estritas:
       setSalvandoBanco(true);
       const itensParaSalvar = listaArray.map(item => ({
         user_id: userId,
-        materia: item.materia || 'Língua Portuguesa',
+        materia: MATERIAS_TJSP.includes(item.materia) ? item.materia : 'Língua Portuguesa',
         assunto: item.assunto || 'Geral',
         enunciado: formatarTextoQuestao(item.enunciado || 'Enunciado não informado'),
         resolucao: item.resolucao || '',
         observacao: null,
+        imagem_url: null,
         prioridade: ['Baixa', 'Média', 'Alta', 'Crítica'].includes(item.prioridade) ? item.prioridade : 'Média'
       }));
 
@@ -267,6 +321,7 @@ Regras estritas:
           enunciado: formatarTextoQuestao(enunciadoBanco.trim()),
           resolucao: resolucaoBanco.trim(),
           observacao: observacaoBanco.trim() || null,
+          imagem_url: imagemBanco,
           prioridade: prioridadeBanco
         }
       ]);
@@ -278,6 +333,7 @@ Regras estritas:
       setEnunciadoBanco('');
       setResolucaoBanco('');
       setObservacaoBanco('');
+      setImagemBanco(null);
       carregarQuestoes(userId);
       setTimeout(() => setSucessoBanco(false), 3000);
     } catch (err: any) {
@@ -305,6 +361,7 @@ Regras estritas:
     setEditEnunciado(formatarTextoQuestao(q.enunciado));
     setEditResolucao(q.resolucao || '');
     setEditObservacao(q.observacao || '');
+    setEditImagemUrl(q.imagem_url || null);
     setEditPrioridade(q.prioridade);
     setModalEditOpen(true);
   }
@@ -322,6 +379,7 @@ Regras estritas:
           enunciado: formatarTextoQuestao(editEnunciado),
           resolucao: editResolucao,
           observacao: editObservacao.trim() || null,
+          imagem_url: editImagemUrl,
           prioridade: editPrioridade
         })
         .eq('id', editId);
@@ -343,12 +401,30 @@ Regras estritas:
     setObservacoesVisiveis(prev => ({ ...prev, [id]: !prev[id] }));
   };
 
-  const corPrioridade = (p: string) => {
+  // Cores de fundo sutis para cada prioridade
+  const estiloCardPrioridade = (p: string) => {
     switch (p) {
-      case 'Crítica': return 'bg-rose-500/20 text-rose-400 border-rose-500/30';
-      case 'Alta': return 'bg-amber-500/20 text-amber-400 border-amber-500/30';
-      case 'Média': return 'bg-blue-500/20 text-blue-400 border-blue-500/30';
-      default: return 'bg-zinc-800 text-zinc-400 border-zinc-700';
+      case 'Crítica':
+      case 'Alta':
+        return 'bg-rose-950/30 border-rose-600/40 text-zinc-100';
+      case 'Média':
+        return 'bg-amber-950/25 border-amber-500/35 text-zinc-100';
+      case 'Baixa':
+      default:
+        return 'bg-emerald-950/30 border-emerald-600/40 text-zinc-100';
+    }
+  };
+
+  const badgePrioridade = (p: string) => {
+    switch (p) {
+      case 'Crítica':
+        return 'bg-rose-500/20 text-rose-400 border-rose-500/30';
+      case 'Alta':
+        return 'bg-orange-500/20 text-orange-400 border-orange-500/30';
+      case 'Média':
+        return 'bg-amber-500/20 text-amber-400 border-amber-500/30';
+      default:
+        return 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30';
     }
   };
 
@@ -500,7 +576,7 @@ Regras estritas:
           </form>
         </div>
 
-        {/* --- BLOCO 2: BANCO DE QUESTÕES PRÁTICAS COM RESOLUÇÃO INTERATIVA --- */}
+        {/* --- BLOCO 2: BANCO DE QUESTÕES PRÁTICAS COM RESOLUÇÃO INTERATIVA E SUPORTE A IMAGENS --- */}
         <div className="space-y-6 pt-6 border-t border-zinc-800">
           <div className="bg-zinc-950 border border-zinc-800 rounded-3xl p-6 md:p-8 shadow-xl space-y-6">
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-zinc-800 pb-5">
@@ -510,7 +586,7 @@ Regras estritas:
                   Caderno Prático de Questões & Resoluções
                 </h1>
                 <p className="text-xs text-zinc-400 mt-0.5">
-                  Importe via IA (JSON) ou cadastre manualmente para praticar com ocultação de gabarito.
+                  Cole prints (Ctrl+V) diretamente no enunciado, importe via IA (JSON) ou cadastre manualmente.
                 </p>
               </div>
 
@@ -619,15 +695,48 @@ Regras estritas:
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold uppercase tracking-wider text-zinc-400">Enunciado / Pergunta e Alternativas</label>
+                  <div className="flex justify-between items-center">
+                    <label className="text-xs font-bold uppercase tracking-wider text-zinc-400">Enunciado / Pergunta e Alternativas</label>
+                    <span className="text-[10px] text-amber-400 italic">Dica: Você pode dar Ctrl+V para colar um print direto aqui!</span>
+                  </div>
                   <textarea
                     rows={4}
                     required
-                    placeholder="Cole o enunciado e as alternativas (A, B, C, D, E) aqui..."
+                    placeholder="Cole o enunciado e as alternativas (A, B, C, D, E) ou dê Ctrl+V para colar um print..."
                     value={enunciadoBanco}
                     onChange={(e) => setEnunciadoBanco(e.target.value)}
+                    onPaste={(e) => handlePaste(e, (url) => setImagemBanco(url))}
                     className="w-full bg-zinc-900 border border-zinc-800 rounded-xl p-3 text-xs text-zinc-100"
                   />
+                </div>
+
+                {/* Upload ou Pré-visualização da Imagem */}
+                <div className="space-y-2 bg-zinc-900/50 p-4 rounded-xl border border-zinc-800">
+                  <label className="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+                    <ImageIcon className="w-4 h-4" /> Imagem Anexada ao Enunciado (Opcional)
+                  </label>
+                  
+                  {imagemBanco ? (
+                    <div className="relative inline-block">
+                      <img src={imagemBanco} alt="Preview" className="max-h-40 rounded-lg border border-zinc-700" />
+                      <button
+                        type="button"
+                        onClick={() => setImagemBanco(null)}
+                        className="absolute top-1 right-1 bg-red-600 text-white rounded-full p-1 text-[10px] hover:bg-red-700 cursor-pointer shadow"
+                      >
+                        ✕ Remover
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-3">
+                      <label className="flex items-center gap-2 px-4 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-amber-400 text-xs font-bold cursor-pointer shadow-sm transition">
+                        <Upload className="w-4 h-4" />
+                        <span>Carregar Imagem do Computador</span>
+                        <input type="file" accept="image/*" onChange={(e) => handleFileChange(e, (url) => setImagemBanco(url))} className="hidden" />
+                      </label>
+                      <span className="text-[11px] text-zinc-500">ou cole com Ctrl+V na caixa de texto acima</span>
+                    </div>
+                  )}
                 </div>
 
                 <div className="space-y-1.5">
@@ -717,35 +826,35 @@ Regras estritas:
                   const enunciadoFormatado = formatarTextoQuestao(q.enunciado);
 
                   return (
-                    <div key={q.id} className="bg-zinc-950 border border-zinc-800 rounded-2xl p-5 sm:p-6 space-y-4 shadow-md hover:border-zinc-700 transition-all">
+                    <div key={q.id} className={`border rounded-2xl p-5 sm:p-6 space-y-4 shadow-md transition-all ${estiloCardPrioridade(q.prioridade)}`}>
                       
                       {/* Cabeçalho do Card */}
-                      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 border-b border-zinc-900 pb-3">
+                      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 border-b border-white/10 pb-3">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-amber-400">
+                          <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded bg-black/30 border border-white/10 text-amber-400">
                             {q.materia}
                           </span>
                           {q.assunto && (
-                            <span className="text-[10px] font-semibold text-zinc-300 bg-zinc-900 border border-zinc-800 px-2.5 py-0.5 rounded">
+                            <span className="text-[10px] font-semibold text-zinc-200 bg-black/30 border border-white/10 px-2.5 py-0.5 rounded">
                               {q.assunto}
                             </span>
                           )}
                         </div>
 
                         <div className="flex items-center gap-2">
-                          <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${corPrioridade(q.prioridade)}`}>
+                          <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${badgePrioridade(q.prioridade)}`}>
                             Prioridade: {q.prioridade}
                           </span>
                           <button
                             onClick={() => abrirEdicao(q)}
-                            className="p-1.5 text-zinc-400 hover:text-amber-400 bg-zinc-900 rounded-lg transition cursor-pointer"
+                            className="p-1.5 text-zinc-300 hover:text-amber-400 bg-black/30 rounded-lg transition cursor-pointer"
                             title="Editar Questão"
                           >
                             <Pencil className="w-3.5 h-3.5" />
                           </button>
                           <button
                             onClick={() => handleDeletar(q.id)}
-                            className="p-1.5 text-zinc-400 hover:text-rose-400 bg-zinc-900 rounded-lg transition cursor-pointer"
+                            className="p-1.5 text-zinc-300 hover:text-rose-400 bg-black/30 rounded-lg transition cursor-pointer"
                             title="Excluir Questão"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -753,8 +862,15 @@ Regras estritas:
                         </div>
                       </div>
 
+                      {/* Imagem do Enunciado (se houver) */}
+                      {q.imagem_url && (
+                        <div className="rounded-xl overflow-hidden border border-white/10 bg-black/30 p-2 max-w-xl">
+                          <img src={q.imagem_url} alt="Questão Anexo" className="rounded-lg max-h-80 w-auto object-contain" />
+                        </div>
+                      )}
+
                       {/* Enunciado com alternativas empilhadas e quebra limpa */}
-                      <div className="text-xs sm:text-sm text-zinc-200 leading-relaxed font-medium whitespace-pre-line">
+                      <div className="text-xs sm:text-sm text-zinc-100 leading-relaxed font-medium whitespace-pre-line">
                         {enunciadoFormatado}
                       </div>
 
@@ -762,7 +878,7 @@ Regras estritas:
                       <div className="pt-2 flex flex-wrap items-center gap-2">
                         <button
                           onClick={() => toggleResolucao(q.id)}
-                          className="flex items-center gap-2 px-4 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-amber-400 text-xs font-bold transition-all cursor-pointer shadow-sm"
+                          className="flex items-center gap-2 px-4 py-2 rounded-xl bg-black/30 hover:bg-black/50 border border-white/10 text-amber-400 text-xs font-bold transition-all cursor-pointer shadow-sm"
                         >
                           {respostaAberta ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                           <span>{respostaAberta ? 'Ocultar Resposta Comentada' : 'Ver Resposta Comentada'}</span>
@@ -771,7 +887,7 @@ Regras estritas:
                         {q.observacao && (
                           <button
                             onClick={() => toggleObservacao(q.id)}
-                            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-blue-400 text-xs font-bold transition-all cursor-pointer shadow-sm"
+                            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-black/30 hover:bg-black/50 border border-white/10 text-blue-400 text-xs font-bold transition-all cursor-pointer shadow-sm"
                           >
                             {observacaoAberta ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                             <span>{observacaoAberta ? 'Ocultar Observação Pessoal' : 'Ver Observação Pessoal'}</span>
@@ -781,7 +897,7 @@ Regras estritas:
 
                       {/* Observação Pessoal (Oculta até clicar no botão) */}
                       {observacaoAberta && q.observacao && (
-                        <div className="bg-blue-950/20 border-l-2 border-blue-400 p-4 rounded-r-xl space-y-1.5 animate-fadeIn">
+                        <div className="bg-blue-950/30 border-l-2 border-blue-400 p-4 rounded-r-xl space-y-1.5 animate-fadeIn">
                           <span className="text-[10px] font-black uppercase tracking-wider text-blue-400 flex items-center gap-1">
                             <MessageSquare className="w-3 h-3" /> Observação Pessoal:
                           </span>
@@ -793,7 +909,7 @@ Regras estritas:
 
                       {/* Resolução Comentada (Oculta até clicar no botão) */}
                       {respostaAberta && q.resolucao && (
-                        <div className="bg-amber-400/5 border-l-2 border-amber-400 p-4 rounded-r-xl space-y-1.5 animate-fadeIn">
+                        <div className="bg-black/30 border-l-2 border-amber-400 p-4 rounded-r-xl space-y-1.5 animate-fadeIn">
                           <span className="text-[10px] font-black uppercase tracking-wider text-amber-400 block">
                             Resolução Comentada / Gabarito:
                           </span>
@@ -863,13 +979,36 @@ Regras estritas:
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-semibold text-zinc-400 mb-1">Enunciado e Alternativas</label>
+                  <label className="block text-[11px] font-semibold text-zinc-400 mb-1">Enunciado e Alternativas (Ctrl+V suportado)</label>
                   <textarea
                     rows={4}
                     value={editEnunciado}
                     onChange={(e) => setEditEnunciado(e.target.value)}
+                    onPaste={(e) => handlePaste(e, (url) => setEditImagemUrl(url))}
                     className="w-full bg-zinc-950 border border-zinc-800 rounded-xl p-2.5 text-xs text-white whitespace-pre-line"
                   />
+                </div>
+
+                {/* Imagem no Modal de Edição */}
+                <div className="space-y-1">
+                  <label className="block text-[11px] font-semibold text-amber-400">Imagem Anexada</label>
+                  {editImagemUrl ? (
+                    <div className="relative inline-block">
+                      <img src={editImagemUrl} alt="Edit Preview" className="max-h-32 rounded border border-zinc-800" />
+                      <button
+                        type="button"
+                        onClick={() => setEditImagemUrl(null)}
+                        className="absolute top-1 right-1 bg-red-600 text-white rounded-full px-1 text-[9px] cursor-pointer"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  ) : (
+                    <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-950 border border-zinc-800 text-amber-400 text-xs cursor-pointer">
+                      <Upload className="w-3.5 h-3.5" /> Adicionar Imagem
+                      <input type="file" accept="image/*" onChange={(e) => handleFileChange(e, (url) => setEditImagemUrl(url))} className="hidden" />
+                    </label>
+                  )}
                 </div>
 
                 <div>

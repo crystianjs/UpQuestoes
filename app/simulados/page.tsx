@@ -35,22 +35,23 @@ interface LevantamentoErroItem {
   topicos: string[];
 }
 
-// Mapeamento dos Blocos do Edital TJSP
-const MATERIAS_BLOCO_1 = ["Língua Portuguesa"];
+// Mapeamento exato dos Blocos do Edital TJSP com sinônimos normalizados
+const MATERIAS_BLOCO_1 = ["língua portuguesa", "português"];
 const MATERIAS_BLOCO_2 = [
-  "Direito Penal",
-  "Direito Processual Penal",
-  "Direito Processual Civil",
-  "Direito Constitucional",
-  "Direito Administrativo",
-  "Normas da Corregedoria"
+  "direito penal",
+  "direito processual penal",
+  "direito processual civil",
+  "direito constitucional",
+  "direito administrativo",
+  "normas da corregedoria"
 ];
 const MATERIAS_BLOCO_3 = [
-  "Matemática",
-  "Raciocínio Lógico",
-  "Informática",
-  "Atualidades",
-  "Estatuto da Pessoa com Deficiência"
+  "matemática",
+  "raciocínio lógico",
+  "informática",
+  "atualidades",
+  "estatuto da pessoa com deficiência",
+  "estatuto da pessoa com deficiencia"
 ];
 
 export default function SimuladosPage() {
@@ -110,7 +111,6 @@ export default function SimuladosPage() {
       setUserId(uid);
       carregarDados(uid);
 
-      // Carregar levantamento apartado salvo localmente
       const salvoLocal = localStorage.getItem(`levantamento_erros_apartado_${uid}`);
       if (salvoLocal) {
         try {
@@ -178,16 +178,17 @@ export default function SimuladosPage() {
   const totalErrosAnalitico = Math.max(0, totalQuestoesAnalitico - totalAcertosAnalitico);
   const aproveitamentoTotal = totalQuestoesAnalitico > 0 ? ((totalAcertosAnalitico / totalQuestoesAnalitico) * 100).toFixed(1) : '0';
 
+  // Acertos consolidados por bloco com normalização de string rigorosa
   const acertosBloco1 = melhoriasDoSimuladoAtivo
-    .filter(m => MATERIAS_BLOCO_1.some(b => m.materia.toLowerCase().includes(b.toLowerCase())))
+    .filter(m => MATERIAS_BLOCO_1.some(b => m.materia.toLowerCase().trim() === b))
     .reduce((acc, m) => acc + (m.quantidade_acertos || 0), 0);
 
   const acertosBloco2 = melhoriasDoSimuladoAtivo
-    .filter(m => MATERIAS_BLOCO_2.some(b => m.materia.toLowerCase().includes(b.toLowerCase())))
+    .filter(m => MATERIAS_BLOCO_2.some(b => m.materia.toLowerCase().trim() === b))
     .reduce((acc, m) => acc + (m.quantidade_acertos || 0), 0);
 
   const acertosBloco3 = melhoriasDoSimuladoAtivo
-    .filter(m => MATERIAS_BLOCO_3.some(b => m.materia.toLowerCase().includes(b.toLowerCase())))
+    .filter(m => MATERIAS_BLOCO_3.some(b => m.materia.toLowerCase().trim() === b))
     .reduce((acc, m) => acc + (m.quantidade_acertos || 0), 0);
 
   const metaMinimaEdital = 23;
@@ -416,7 +417,6 @@ export default function SimuladosPage() {
     }
   }
 
-  // --- FUNÇÕES DO LEVANTAMENTO APARTADO DE ERROS ---
   const promptLevantamentoErros = `Atue como meu assistente organizador de estudos para o concurso do TJSP (Banca VUNESP).
 
 REGRA DE FUNCIONAMENTO (MUITO IMPORTANTE):
@@ -435,17 +435,6 @@ Quando eu pedir para enviar, retorne EXCLUSIVAMENTE o JSON puro (sem textos expl
         "Denotação e conotação.",
         "Sentido próprio e figurado.",
         "Sinônimos e substituição contextual."
-      ]
-    },
-    {
-      "materia": "Língua Portuguesa",
-      "assunto_principal": "Crase e regência verbal",
-      "quantidade_questoes": 2,
-      "topicos": [
-        "Regência verbal.",
-        "Verbos que exigem preposição.",
-        "Uso da crase.",
-        "Casos em que não ocorre crase."
       ]
     }
   ]
@@ -471,7 +460,6 @@ Quando eu pedir para enviar, retorne EXCLUSIVAMENTE o JSON puro (sem textos expl
         return;
       }
 
-      // Mesclagem inteligente: agrupa e soma mantendo o histórico sem duplicar
       const mapaAtualizado = new Map<string, LevantamentoErroItem>();
       
       levantamentoErros.forEach(item => {
@@ -789,15 +777,15 @@ Analise o meu desempenho no simulado e gere um payload JSON estrito contendo a d
 
                     <div className="space-y-1">
                       <div className="flex justify-between font-medium">
-                        <span className="text-zinc-400">Meta de 80% (25 acertos):</span>
-                        <span className={acertosBloco2 >= 25 ? 'text-emerald-400 font-bold' : 'text-amber-400 font-bold'}>
-                          {acertosBloco2 >= 25 ? 'Atingida 🏆' : `${acertosBloco2}/25`}
+                        <span className="text-zinc-400">Meta de 80% (24 acertos):</span>
+                        <span className={acertosBloco2 >= 24 ? 'text-emerald-400 font-bold' : 'text-amber-400 font-bold'}>
+                          {acertosBloco2 >= 24 ? 'Atingida 🏆' : `${acertosBloco2}/24`}
                         </span>
                       </div>
                       <div className="w-full bg-zinc-950 h-2 rounded-full overflow-hidden">
                         <div 
-                          className={`h-full ${acertosBloco2 >= 25 ? 'bg-emerald-500' : 'bg-amber-400'}`} 
-                          style={{ width: `${Math.min(100, (acertosBloco2 / 25) * 100)}%` }}
+                          className={`h-full ${acertosBloco2 >= 24 ? 'bg-emerald-500' : 'bg-amber-400'}`} 
+                          style={{ width: `${Math.min(100, (acertosBloco2 / 24) * 100)}%` }}
                         ></div>
                       </div>
                     </div>
@@ -829,15 +817,15 @@ Analise o meu desempenho no simulado e gere um payload JSON estrito contendo a d
 
                     <div className="space-y-1">
                       <div className="flex justify-between font-medium">
-                        <span className="text-zinc-400">Meta de 80% (18 acertos):</span>
-                        <span className={acertosBloco3 >= 18 ? 'text-emerald-400 font-bold' : 'text-amber-400 font-bold'}>
-                          {acertosBloco3 >= 18 ? 'Atingida 🏆' : `${acertosBloco3}/18`}
+                        <span className="text-zinc-400">Meta de 80% (19 acertos):</span>
+                        <span className={acertosBloco3 >= 19 ? 'text-emerald-400 font-bold' : 'text-amber-400 font-bold'}>
+                          {acertosBloco3 >= 19 ? 'Atingida 🏆' : `${acertosBloco3}/19`}
                         </span>
                       </div>
                       <div className="w-full bg-zinc-950 h-2 rounded-full overflow-hidden">
                         <div 
-                          className={`h-full ${acertosBloco3 >= 18 ? 'bg-emerald-500' : 'bg-amber-400'}`} 
-                          style={{ width: `${Math.min(100, (acertosBloco3 / 18) * 100)}%` }}
+                          className={`h-full ${acertosBloco3 >= 19 ? 'bg-emerald-500' : 'bg-amber-400'}`} 
+                          style={{ width: `${Math.min(100, (acertosBloco3 / 19) * 100)}%` }}
                         ></div>
                       </div>
                     </div>
